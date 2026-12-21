@@ -88,7 +88,7 @@ begin
  'fallback',p->'fallback','edit',p->'edit','company',trim(p->>'company'),
  'contact',trim(p->>'contact'),'mail',p->>'mail','days',(p->>'days')::int,
  'revision',coalesce((cfg->>'revision')::int,0)+1);
- update options set config=cfg;
+ update options set config=cfg where id=1;
  elsif action='decide' and boss then
  select * into req from requests where id=(p->>'id')::uuid and state='pending';
  if not found then raise exception '이미 처리한 요청입니다.'; end if;
