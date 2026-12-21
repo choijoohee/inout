@@ -1,0 +1,25 @@
+{
+  "name": "inout",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node test.mjs && node enrollment-test.mjs",
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@supabase/supabase-js": "2.121.0",
+    "lucide-react": "1.94.0",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.4.5"
+  },
+  "type": "module"
+}
