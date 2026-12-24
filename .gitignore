@@ -4,3 +4,6 @@ dist
 *.log
 .admin-code
 .playwright
+
+# Supabase CLI local metadata
+supabase/.temp/

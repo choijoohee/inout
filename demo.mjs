@@ -7,7 +7,7 @@ export async function createDemo() {
   for (const f of ["local.sql", "supabase/setup.sql"])
     await db.exec(fs.readFileSync(f, "utf8"));
   await db.exec(`set timezone='Asia/Seoul';
-update attendance.options set mock=true, config='{"office":"서울 본사","lat":37.5665,"lng":126.978,"fallback":true,"edit":true,"company":"개발","contact":"운영자","mail":"dev@example.invalid","days":30,"revision":1}';
+update attendance.options set mock=true, config='{"office":"서울 본사","lat":37.5665,"lng":126.978,"fallback":true,"edit":true,"company":"개발","contact":"운영자","mail":"dev@example.invalid","days":30,"revision":1,"radius":200,"address":""}';
 insert into auth.users values('${employee}','min@example.invalid'),('${admin}','admin@example.invalid'),(gen_random_uuid(),'new@example.invalid');
 insert into attendance.people(id,email,name,role,terms,accepted)
 select id,email,case when id='${employee}' then '김민지' when id='${admin}' then '이현우' else '박서준' end,

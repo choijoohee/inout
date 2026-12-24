@@ -4,10 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex,nofollow" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/app-icon.svg" />
     <title>inout · 출퇴근 관리</title>
   </head>
   <body style="margin: 0">
-    <div id="root"></div>
+    <div id="root">
+      <main style="padding: 36px; font: 16px system-ui; color: #203353">
+        <strong>inout</strong>
+        <p role="status">출퇴근 화면을 불러오는 중입니다.</p>
+        <a id="restart" href="/?reload=1" hidden>최신 화면 다시 열기</a>
+      </main>
+    </div>
+    <script>
+      setTimeout(function () {
+        var link = document.getElementById("restart");
+        if (link) {
+          link.href = "/?reload=" + Date.now();
+          link.hidden = false;
+        }
+      }, 5000);
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

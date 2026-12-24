@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node test.mjs && node enrollment-test.mjs",
+    "test": "node test.mjs && node enrollment-test.mjs && node alerts-test.mjs && node location-test.mjs && node location-render-test.mjs && node month-test.mjs && node worksite-test.mjs && node naver-maps-test.mjs && node map-size-test.mjs",
     "dev": "vite",
     "build": "vite build"
   },

@@ -307,8 +307,83 @@ em {
 .records .row {
   padding: 21px 30px 18px;
 }
-.records input {
-  margin: 0 30px 12px;
+.record-month {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 160px) 44px;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  padding: 0 16px 16px;
+  width: 100%;
+}
+.record-month button {
+  width: 44px;
+  height: 44px;
+  border: 1px solid #e0e7f1;
+  border-radius: 12px;
+  background: #f5f7fb;
+  color: #405577;
+}
+.record-month button:hover {
+  color: var(--blue);
+  background: #edf4ff;
+  border-color: #c7dbff;
+}
+.record-month button:focus-visible,
+.record-month-value:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+/* The native iOS month control has an intrinsic width. Contain it in an
+   independent clipped box so it cannot cover either navigation button. */
+.record-month-value {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  contain: inline-size;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  padding: 0 6px;
+  font-size: 16px;
+  font-weight: 650;
+  color: #233c62;
+  border: 1px solid #dce5f2;
+  border-radius: 12px;
+  background: white;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.record-month-value input {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+.record-month-value input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.record-month button svg { width: 20px; height: 20px; }
+@media (max-width: 360px) {
+  .record-month { gap: 8px; padding-inline: 12px; }
+  .record-month-value { font-size: 15px; }
 }
 .grid {
   display: grid;
@@ -783,3 +858,242 @@ a.mini {
 .login footer button:empty {
   display: none;
 }
+.alert-bell {
+  position: relative;
+  width: 36px;
+  height: 40px;
+}
+.right button.alert-bell svg,
+.alert-bell svg {
+  width: 22px;
+  height: 22px;
+}
+.alert-bell span {
+  position: absolute;
+  top: 1px;
+  right: -3px;
+  font-size: 11px;
+  font-weight: bold;
+  color: #fff;
+  background: #d53343;
+  min-width: 18px;
+  line-height: 18px;
+  border-radius: 20px;
+}
+.alert-box {
+  color: inherit;
+  border: 0;
+  border-radius: 20px;
+  width: min(93vw, 450px);
+  padding: 22px;
+  max-height: 90dvh;
+  overscroll-behavior: contain;
+}
+.alert-box[open] {
+  display: grid;
+  gap: 14px;
+}
+.alert-box::backdrop {
+  background: #10274775;
+}
+.alert-box [role="status"] {
+  background: #eef5ff;
+  color: #224ba8;
+  padding: 12px;
+  border-radius: 12px;
+}
+.alert-item {
+  text-align: left;
+  justify-content: space-between;
+  line-height: 1.5;
+  padding: 14px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.alert-item small {
+  display: block;
+  font-weight: 400;
+  margin-top: 5px;
+}
+.unseen {
+  background: #eef5ff;
+  color: #18386d;
+}
+.schedule {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.week-picker {
+  min-width: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+}
+.week-picker legend {
+  padding: 0;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 650;
+  color: #52627b;
+}
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.week label {
+  position: relative;
+  min-width: 0;
+  display: block;
+  cursor: pointer;
+}
+.week input[type="checkbox"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+.week span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid #e0e6ef;
+  background: #f5f7fb;
+  color: #6c7a8f;
+  font-size: 14px;
+  font-weight: 650;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.week .saturday span { color: #466bc4; }
+.week .sunday span { color: #c65b69; }
+.week label:hover span { border-color: #9ebcff; }
+.week input:checked + span {
+  color: #fff;
+  border-color: var(--blue);
+  background: var(--blue);
+  box-shadow: 0 2px 5px #2563eb20;
+}
+.week input:focus-visible + span {
+  outline: 2px solid #153c9c;
+  outline-offset: 2px;
+}
+@media (max-width: 360px) {
+  .week { gap: 4px; }
+  .week span { border-radius: 9px; }
+}
+.location-help {
+  word-break: keep-all;
+}
+.safari-help {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: #f5f7fb;
+  border-radius: 12px;
+  margin: 10px 0;
+}
+.safari-help input {
+  width: 100%;
+}
+.permission-guide {
+  margin-left: auto;
+  margin-right: 10px;
+}
+.location-help .howto {
+  font-size: 15px;
+  margin-top: 18px;
+}
+.location-help .howto + .devices {
+  margin-top: 8px;
+}
+.permission-test {
+  display: grid;
+  gap: 6px;
+}
+.permission-test .mini {
+  min-height: 42px;
+}
+.location-help {
+  overflow-y: auto;
+}
+@media (max-width: 420px) {
+  .heading .permission-guide {
+    margin-right: 0;
+  }
+  .heading button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .location-help {
+    padding: 16px;
+  }
+  .location-help h2 {
+    margin-top: 8px;
+  }
+}
+
+/* Location permission guide: centred icon, grouped device instructions. */
+.location-guide .location-help-header {
+  position: relative;
+  justify-content: center;
+}
+.location-guide .location-help-header i {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+}
+.location-guide .location-help-header i svg {
+  width: 26px;
+  height: 26px;
+}
+.location-guide .location-help-header button {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 36px;
+  height: 36px;
+}
+.location-guide h2, .location-guide #location-reason,
+.location-guide-note { text-align: center; }
+.location-guide #location-reason { margin-bottom: 18px; }
+.location-guide-steps {
+  background: #f5f7fb;
+  border-radius: 14px;
+  padding: 4px 15px;
+}
+.location-guide-steps section { padding: 13px 0; }
+.location-guide-steps section + section { border-top: 1px solid var(--line); }
+.location-guide-steps h3 { margin: 0 0 5px; font-size: 15px; }
+.location-guide-steps ol { margin: 0; padding-left: 18px; }
+.location-guide-steps li { padding: 2px 0; }
+.location-guide-note { color: #586981; margin: 12px 0; }
+.location-guide .primary { min-height: 46px; }
+
+.worksite-picker { display: grid; gap: 10px; min-width: 0; margin: 14px 0 20px; }
+.worksite-picker > label, .worksite-radius > label { display: block; margin: 0; font-weight: 600; }
+.worksite-search { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
+.worksite-search input { flex: 1; min-width: 0; margin: 0; }
+.worksite-map, .worksite-map-placeholder { width: 100%; height: 320px; min-width: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.worksite-map-placeholder { height: 150px; background: #f5f7fb; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; text-align: center; padding: 15px; }
+.worksite-map-placeholder > svg { color: var(--blue); width: 24px; height: 24px; }
+.worksite-results { display: grid; border: 1px solid var(--line); border-radius: 10px; max-height: 220px; overflow: auto; }
+.worksite-results button { text-align: left; justify-content: flex-start; padding: 12px; border-bottom: 1px solid var(--line); }
+.worksite-results button:last-child { border-bottom: none; }
+.worksite-results button small, .worksite-selected small { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.worksite-selected { display: flex; align-items: center; gap: 10px; background: #f1f6ff; padding: 12px; border-radius: 10px; color: #265dd4; }
+.worksite-radius { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.worksite-radius-row { display: flex; align-items: center; gap: 10px; }
+.worksite-radius-row input { max-width: 140px; margin: 0; }
+.worksite-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.worksite-presets .mini.chosen { color: white; background: var(--blue); border-color: var(--blue); }
+.worksite-picker > .mini { justify-self: start; }
+@media (max-width: 600px) { .worksite-map { height: 280px; } }
+
+/* The SDK owns the inner map size; its borderless canvas cannot shrink the outer frame. */
+.worksite-map { position: relative; }
+.worksite-map-canvas { width: 100%; height: 100%; border: 0; min-width: 0; }

@@ -44,14 +44,4 @@ export function distance(a, b) {
       Math.sin(((b.lng - a.longitude) * rad) / 2) ** 2;
   return 12742000 * Math.asin(Math.sqrt(h));
 }
-export function locate() {
-  return new Promise((resolve, reject) =>
-    navigator.geolocation
-      ? navigator.geolocation.getCurrentPosition(
-          ({ coords }) => resolve(coords),
-          reject,
-          { timeout: 10000, maximumAge: 0, enableHighAccuracy: true },
-        )
-      : reject({ code: "unsupported" }),
-  );
-}
+export { locate } from "./location";

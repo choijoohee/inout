@@ -42,6 +42,7 @@ try {
         );
         await boss("decide", { id: d.requests[0].id, ok: true });
       }
+      await new Promise((resolve) => setTimeout(resolve, 10));
       await staff("record", {
         kind: "out",
         mode: "gps",

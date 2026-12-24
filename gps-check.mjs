@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { createDemo, call, admin, employee } from "./demo.mjs";
@@ -45,10 +46,69 @@ try {
     if (action === "record") assert(!("lat" in args || "lng" in args));
     await route.fulfill({ json: await call(db, user, action, args) });
   });
+  await db.exec("create role service_role;");
+  await db.exec(
+    readFileSync(
+      "supabase/migrations/20261224153715_attendance_alerts.sql",
+      "utf8",
+    ).split("-- Hosted scheduler")[0],
+  );
+  await p.route("**/rest/v1/rpc/inout_alerts", async (route) => {
+    const { op, p: args } = route.request().postDataJSON();
+    const json = await db.transaction(async (tx) => {
+      await tx.query("select set_config('test.uid',$1,true)", [user]);
+      await tx.exec("set local role authenticated");
+      return (
+        await tx.query("select public.inout_alerts($1,$2) as data", [
+          op,
+          JSON.stringify(args),
+        ])
+      ).rows[0].data;
+    });
+    await route.fulfill({ json });
+  });
   await p.goto(base);
   await p.locator("[name=id]").fill("localstaff");
   await p.locator("[name=password]").fill("local-test-only");
   await click("로그인");
+  await p.getByRole("button", { name: "알림 0건" }).click();
+  await click("알림 설정");
+  assert.equal(
+    await p.getByText("테스트 알림 받기", { exact: true }).count(),
+    0,
+  );
+  assert.equal(await p.locator(".week input").count(), 7);
+  await p.getByRole("checkbox", { name: "토요일", exact: true }).check();
+  await p.getByRole("checkbox", { name: "수요일", exact: true }).uncheck();
+  assert.equal(
+    await p.getByRole("checkbox", { name: "토요일", exact: true }).isChecked(),
+    true,
+  );
+  assert.equal(
+    await p.getByRole("checkbox", { name: "수요일", exact: true }).isChecked(),
+    false,
+  );
+  await p.getByLabel("출근 알림", { exact: true }).check();
+  await p.getByLabel("퇴근 알림", { exact: true }).check();
+  await p.getByLabel("출근 예정 시각").fill("10:00");
+  await click("알림 시간 저장");
+  await p.getByText("알림 시간을 저장했습니다.").waitFor();
+  await p.getByRole("button", { name: "닫기" }).click();
+  await db.exec("select attendance.remind('2030-01-07 09:50+09')");
+  await p.getByRole("button", { name: "알림 0건" }).click();
+  await p.getByText(/출근 10분 전입니다/).waitFor();
+  await click("모두 읽음");
+  await p.getByText("모두 읽음").waitFor({ state: "hidden" });
+  await p.getByRole("button", { name: "닫기" }).click();
+  assert.equal(
+    await p.evaluate(
+      async () => !!(await navigator.serviceWorker.ready).active,
+    ),
+    true,
+  );
+  console.log(
+    "Mobile alert preferences, reminder, read state and service worker OK",
+  );
   await click("근무지 등록");
   await p.locator("[name=office]").fill("부산 사무실");
   await click("현재 위치로 좌표 채우기");

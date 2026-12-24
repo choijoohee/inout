@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>위치 권한 확인 · inout</title>
+    <style>
+      body {
+        margin: 0;
+        background: #f5f7fb;
+        color: #162640;
+        font:
+          16px/1.6 -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+        word-break: keep-all;
+      }
+      main {
+        max-width: 430px;
+        margin: auto;
+        padding: 24px 18px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      strong {
+        font: bold 26px Arial;
+        color: #2159d6;
+      }
+      small,
+      p,
+      li {
+        color: #53637b;
+      }
+      section {
+        margin: 18px 0;
+        background: white;
+        border: 1px solid #e3eaf6;
+        border-radius: 20px;
+        padding: 22px;
+      }
+      h1,
+      h2 {
+        margin: 0;
+        line-height: 1.4;
+      }
+      h1 {
+        font-size: 23px;
+      }
+      h2 {
+        font-size: 18px;
+      }
+      button,
+      a {
+        display: block;
+        text-align: center;
+        font: inherit;
+        font-weight: 600;
+        padding: 14px;
+        text-decoration: none;
+        color: #245bd5;
+      }
+      button {
+        width: 100%;
+        border: 0;
+        background: #235fe5;
+        color: white;
+        border-radius: 12px;
+      }
+      button:disabled {
+        opacity: 0.7;
+      }
+      output {
+        display: block;
+        background: #f1f6ff;
+        border-radius: 10px;
+        padding: 14px;
+        margin-top: 16px;
+      }
+      output:empty {
+        display: none;
+      }
+      ol {
+        padding-left: 22px;
+        font-size: 15px;
+        margin-bottom: 0;
+      }
+      li + li {
+        margin-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><strong>inout</strong><small id="mode"></small></header>
+      <section>
+        <h1>위치 권한 확인</h1>
+        <p>
+          버튼을 누르면 이 사이트가 현재 위치를 한 번 확인합니다. 위치를
+          저장하거나 전송하지 않으며 출퇴근 기록도 남지 않습니다.
+        </p>
+        <button id="probe">위치 권한 확인하기</button>
+        <output id="result" aria-live="polite"></output>
+      </section>
+      <section id="help">
+        <h2>iPhone에서 차단된다면</h2>
+        <ol>
+          <li>
+            Safari 주소창에
+            <b>inout-gps-poc.vercel.app/<wbr />location.html</b>을 직접 입력해
+            여세요.
+          </li>
+          <li>
+            주소창 왼쪽의 페이지 메뉴 → 더 보기(…) → 이 웹사이트 설정에서
+            <b>위치 → 허용</b>을 선택하세요.
+          </li>
+          <li>
+            이 페이지에서 다시 확인하세요. Safari에서만 성공하면 아래 버튼으로
+            Safari에서 출퇴근할 수 있습니다.
+          </li>
+        </ol>
+      </section>
+      <a href="/">출퇴근 화면 열기 →</a>
+    </main>
+    <script>
+      const button = document.getElementById("probe"),
+        result = document.getElementById("result");
+      const installed =
+        navigator.standalone === true ||
+        matchMedia("(display-mode: standalone)").matches;
+      document.getElementById("mode").textContent = installed
+        ? "홈 화면 앱"
+        : "브라우저";
+      function finish(text) {
+        result.textContent = text;
+        button.disabled = false;
+        button.textContent = "다시 확인하기";
+      }
+      function fail(e) {
+        const code =
+          e.name === "NotAllowedError" || e.name === "SecurityError"
+            ? 1
+            : e.code;
+        finish(
+          {
+            1: "위치 접근 차단 (1) · 위치를 받지 못했습니다. 아래에서 사이트 권한을 확인하세요.",
+            2: "위치 수신 실패 (2) · 창가나 실외에서 다시 시도하세요.",
+            3: "시간 초과 (3) · 화면을 켜 둔 채 다시 시도하세요.",
+          }[code] || "위치를 확인할 수 없습니다. Safari에서 직접 열어 주세요.",
+        );
+      }
+      button.onclick = () => {
+        button.disabled = true;
+        result.textContent = "위치를 확인하는 중입니다…";
+        try {
+          if (!window.isSecureContext || !navigator.geolocation)
+            return finish(
+              "현재 화면에서 위치 기능을 사용할 수 없습니다. Safari에서 직접 열어 주세요.",
+            );
+          navigator.geolocation.getCurrentPosition(
+            ({ coords }) => {
+              finish(
+                Number.isFinite(coords.accuracy) && coords.accuracy <= 200
+                  ? "위치 접근 성공 · 출퇴근 화면에서 근무지까지의 거리를 확인할 수 있습니다."
+                  : "위치 접근 성공 · 측정 오차가 큽니다. 정확한 위치를 켜고 다시 확인하세요.",
+              );
+            },
+            fail,
+            { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 },
+          );
+        } catch (error) {
+          fail(error);
+        }
+      };
+    </script>
+  </body>
+</html>

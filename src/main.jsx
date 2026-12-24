@@ -1,6 +1,9 @@
+import Alerts, { disconnect } from "./Alerts";
 import LocationHelp from "./LocationHelp";
+import Worksite from "./Worksite.jsx";
+import { workRadius, withinWorkRadius } from "./worksite-config.js";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Clock3,
@@ -9,6 +12,7 @@ import {
   MapPin,
   ChevronDown,
   ChevronRight,
+  ChevronLeft,
   ArrowRight,
   CalendarDays,
   Check,
@@ -21,6 +25,7 @@ import {
 } from "lucide-react";
 import { api, client, demo, time, day, distance, locate } from "./api";
 import "./style.css";
+import { shiftMonth, recordDates } from "./month.js";
 
 const types = {
   in: "출근",
@@ -97,7 +102,14 @@ function Policy({ cfg: c }) {
         Supabase에서 로그인 인증 및 데이터 보관을 처리하며 DB는 서울 리전을
         사용합니다. Vercel에서 웹 화면을 제공합니다. 직원은 본인 기록을,
         관리자는 가입 승인과 근태 관리에 필요한 직원 기록을 조회합니다. 관리자가
-        근무지로 지정한 좌표는 승인된 직원의 기기에 전달됩니다.
+        근무지로 지정한 좌표는 승인된 직원의 기기에 전달됩니다. 관리자 근무지 설정에서 네이버 지도를 사용하면 검색 주소와 선택한 근무지 좌표가 네이버 지도에 전달될 수 있습니다.
+      </p>
+      <h3>알림</h3>
+      <p>
+        알림 내역은 30일 보관합니다. 출퇴근 알림을 설정하면 선택한 요일과 시각을
+        저장합니다. 푸시 알림은 동의한 기기에만 전송하며 구독 주소와 키는 알림을
+        끄거나 로그아웃할 때 삭제합니다. 전송을 위해 브라우저의 푸시 서비스를
+        이용합니다.
       </p>
       <h3>권리 행사와 문의</h3>
       <p>
@@ -113,15 +125,52 @@ function Policy({ cfg: c }) {
       </p>
       <h2>개인위치정보 이용 동의</h2>
       <p>
-        실제 출퇴근 버튼을 누르면 기기의 현재 위치를 한 번 확인해 등록 근무지
-        반경 200m 이내인지 기기에서 계산합니다. 앱은 직원 좌표를 전송하거나
-        보관하지 않습니다. 근무지와 시각, 인증 결과는 위 기간 동안 보관되며 이를
-        통해 당시 소재를 추정할 수 있습니다. 위치 동의를 거부하거나 철회해도
-        사유를 입력해 대체 등록할 수 있습니다. 기기 위치 권한은 브라우저에서도
-        해제할 수 있습니다.
+        출퇴근 버튼을 누르면 현재 위치를 확인합니다. 측정이 불안정하면 약 20초
+        안에 최대 4회까지 측정해 등록 근무지의 설정된 허용 반경 이내인지 기기에서
+        계산합니다. 앱은 직원 좌표를 전송하거나 보관하지 않습니다. 근무지와
+        시각, 인증 결과는 위 기간 동안 보관되며 이를 통해 당시 소재를 추정할 수
+        있습니다. 위치 동의를 거부하거나 철회해도 사유를 입력해 대체 등록할 수
+        있습니다. 기기 위치 권한은 브라우저에서도 해제할 수 있습니다.
       </p>
     </article>
   );
+}
+class ScreenBoundary extends React.Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    if (this.props.dismiss)
+      return (
+        <div className="shade">
+          <section className="card box" role="alert">
+            <h2>위치 안내를 표시하지 못했습니다</h2>
+            <button className="primary" onClick={this.props.dismiss}>
+              닫고 돌아가기
+            </button>
+            {this.props.alternative && (
+              <button onClick={this.props.alternative}>
+                위치 인증 없이 대체 등록
+              </button>
+            )}
+          </section>
+        </div>
+      );
+    return (
+      <main className="login card" role="alert">
+        <h2>화면을 불러오지 못했습니다</h2>
+        <p>앱을 다시 열고 오늘의 근무 기록을 확인해 주세요.</p>
+        <button
+          className="primary"
+          onClick={() => location.replace("/?reload=" + Date.now())}
+        >
+          다시 열기
+        </button>
+      </main>
+    );
+  }
 }
 function App() {
   const [currentDay, setDay] = useState(day);
@@ -138,7 +187,7 @@ function App() {
     [toast, say] = useState(""),
     [mock, simulate] = useState(demo),
     [dist, choose] = useState("120"),
-    [filter, filterBy] = useState(""),
+    [filter, filterBy] = useState(null),
     [signup, sign] = useState(false),
     [policy, show] = useState(false);
   const { me, cfg, logs = [], requests = [], users = [] } = data || {},
@@ -150,10 +199,8 @@ function App() {
   const histories = requests.filter(
     (x) => x.owner === me?.id && x.mock === mock,
   );
-  const dates = [...new Set([...my, ...histories].map((x) => x.day))]
-    .sort()
-    .reverse()
-    .filter((d) => d.startsWith(filter));
+  const month = filter || today.slice(0, 7);
+  const dates = recordDates(my, histories, page === "기록" ? month : null);
   const log = (d, k) => my.find((l) => l.day === d && l.kind === k);
   const a = log(today, "in"),
     b = log(today, "out"),
@@ -162,6 +209,7 @@ function App() {
       (r) => r.day === today && r.state === "pending" && r.kind === kind,
     );
   const tasks = requests.filter((x) => x.state === "pending");
+  const pendingApprovals = tasks.length + users.filter((u) => u.role === "pending").length;
   const msg = (s) => {
     say(s);
     setTimeout(() => say(""), 3500);
@@ -228,20 +276,30 @@ function App() {
     window.addEventListener("focus", update);
     return () => window.removeEventListener("focus", update);
   }, [busy, modal, ready]);
+  const worksiteRef = useRef(null);
+  const [locating, progress] = useState("");
+  async function measure() {
+    try {
+      return await locate(progress);
+    } finally {
+      progress("");
+    }
+  }
   async function record() {
     if (mock) {
-      if (+dist > 200 || dist === "deny") return popup("fallback");
+      if (dist === "deny" || !withinWorkRadius(+dist, cfg)) return popup("fallback");
     } else {
       if (!me.gps) return popup("gps");
       let coords;
       try {
-        coords = await locate();
+        coords = await measure();
       } catch (error) {
-        return popup({ locationError: error?.code || 2 });
+        return popup({
+          locationError: error?.code || 2,
+          meters: error?.meters,
+        });
       }
-      if (!Number.isFinite(coords.accuracy) || coords.accuracy > 200)
-        return popup({ locationError: 2 });
-      if (distance(coords, cfg) > 200) return popup("fallback");
+      if (!withinWorkRadius(distance(coords, cfg), cfg)) return popup("fallback");
     }
     await save(
       "record",
@@ -292,32 +350,44 @@ function App() {
     setInvite(data);
   }
   async function fillSite() {
-    const form = document.getElementById("worksite");
     try {
-      const pos = await locate();
-      if (!Number.isFinite(pos.accuracy) || pos.accuracy > 200)
-        throw { code: 2 };
-      form.elements.lat.value = pos.latitude.toFixed(6);
-      form.elements.lng.value = pos.longitude.toFixed(6);
+      const pos = await measure();
+      worksiteRef.current?.setLocation(pos.latitude, pos.longitude);
       msg(
         "위치 정확도 ±" +
           Math.ceil(pos.accuracy) +
           "m · 좌표를 확인하고 저장하세요.",
       );
     } catch (e) {
-      popup({ locationError: e.code || 2, site: true });
+      popup({ locationError: e.code || 2, meters: e.meters, site: true });
     }
   }
   async function logout() {
-    if (!demo) await client.auth.signOut({ scope: "local" });
+    if (!demo) {
+      await disconnect().catch(() => {});
+      await client.auth.signOut({ scope: "local" });
+    }
     location.href = "/?cloud";
   }
   function switchMode(v) {
     simulate(v);
-    filterBy("");
+    filterBy(null);
     popup("");
     go("홈");
   }
+  const alerts = me && !demo && (
+    <Alerts
+      key={me.id}
+      me={me}
+      navigate={(dest) =>
+        run(async () => {
+          await refresh();
+          filterBy(null);
+          go(dest);
+        })
+      }
+    />
+  );
   const footer = (
     <footer>
       <button onClick={() => show(true)}>
@@ -460,7 +530,12 @@ function App() {
       <div className="row">
         <h2>{page === "홈" ? "최근 출퇴근 기록" : "출퇴근 기록"}</h2>
         {page === "홈" ? (
-          <button onClick={() => go("기록")}>
+          <button
+            onClick={() => {
+              filterBy(null);
+              go("기록");
+            }}
+          >
             전체 보기 <ChevronRight />
           </button>
         ) : (
@@ -470,12 +545,40 @@ function App() {
         )}
       </div>
       {page !== "홈" && (
-        <input
-          aria-label="조회 월"
-          type="month"
-          value={filter}
-          onChange={(e) => filterBy(e.target.value)}
-        />
+        <div
+          className="record-month"
+          role="group"
+          aria-label="출퇴근 기록 조회 월 선택"
+        >
+          <button
+            type="button"
+            aria-label="이전 달"
+            onClick={() => filterBy(shiftMonth(month, -1))}
+          >
+            <ChevronLeft />
+          </button>
+          <div className="record-month-value">
+            <span aria-hidden="true">
+              {month.slice(0, 4)}년 {Number(month.slice(5))}월
+            </span>
+            <input
+              aria-label="조회 월"
+              type="month"
+              value={month}
+              onChange={(e) => {
+                if (/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value))
+                  filterBy(e.target.value);
+              }}
+            />
+          </div>
+          <button
+            type="button"
+            aria-label="다음 달"
+            onClick={() => filterBy(shiftMonth(month, 1))}
+          >
+            <ChevronRight />
+          </button>
+        </div>
       )}
       <div className="grid head">
         <span>날짜</span>
@@ -485,7 +588,12 @@ function App() {
         <span>상태</span>
         <span>정정</span>
       </div>
-      {!dates.length && empty}
+      {!dates.length &&
+        (page === "기록" ? (
+          <p className="empty">해당 월의 출퇴근 기록이 없습니다.</p>
+        ) : (
+          empty
+        ))}
       {dates.slice(0, page === "홈" ? 5 : undefined).map((d) => {
         const i = log(d, "in"),
           o = log(d, "out"),
@@ -527,6 +635,7 @@ function App() {
           <button onClick={() => go("홈")}>
             <Logo />
           </button>
+          {!ready && me && <div className="right">{alerts}</div>}
           {ready && (
             <>
               <nav>
@@ -537,7 +646,7 @@ function App() {
                       className={page === x ? "active" : ""}
                       onClick={() => {
                         go(x);
-                        filterBy("");
+                        filterBy(null);
                       }}
                     >
                       {["홈", "출퇴근 기록", "신청 내역", "관리자"][i]}
@@ -546,6 +655,7 @@ function App() {
                 )}
               </nav>
               <div className="right">
+                {alerts}
                 {demo && data.mock && (
                   <button className="mode" onClick={() => popup("test")}>
                     <FlaskConical />
@@ -580,6 +690,15 @@ function App() {
                     ? "관리자 설정"
                     : page}
             </h1>
+            {page === "홈" && (
+              <button
+                className="permission-guide"
+                onClick={() => popup({ locationError: "guide" })}
+              >
+                <MapPin />
+                위치 권한
+              </button>
+            )}
             <button
               onClick={() =>
                 run(async () => {
@@ -623,7 +742,7 @@ function App() {
                 <div className="place">
                   <MapPin />
                   {cfg.office || "근무지 미등록"}
-                  <span>반경 200m</span>
+                  <span>반경 {workRadius(cfg)}m</span>
                 </div>
                 <button
                   className="primary punch"
@@ -691,9 +810,8 @@ function App() {
             <>
               <section className="card">
                 <h2>
-                  가입 및 근태 승인 ·{" "}
-                  {tasks.length +
-                    users.filter((u) => u.role === "pending").length}
+                  가입 및 근태 승인
+                  {pendingApprovals > 0 ? ` · ${pendingApprovals}` : ""}
                 </h2>
                 {cfg.office && !demo && (
                   <div className="setup">
@@ -764,6 +882,7 @@ function App() {
                         lat: +f.lat,
                         lng: +f.lng,
                         days: +f.days,
+                        radius: +f.radius,
                         edit: !!f.edit,
                         fallback: !!f.fallback,
                       },
@@ -783,25 +902,10 @@ function App() {
                     유지됩니다.
                   </small>
                   <h2>근무지 및 개인정보 설정</h2>
-                  <p>
-                    직원이 출퇴근할 근무지 한 곳을 등록하세요. 좌표를 직접
-                    입력하거나 현장에서 현재 위치를 불러오세요. 저장한 좌표가
-                    반경 200m의 중심으로 직원에게 공유됩니다.
-                  </p>
-                  <button
-                    type="button"
-                    className="mini"
-                    disabled={busy}
-                    onClick={() => run(fillSite)}
-                  >
-                    <MapPin />
-                    현재 위치로 좌표 채우기
-                  </button>
+                  <p>주소를 검색하거나 지도에서 위치를 지정하고 출퇴근 허용 반경을 설정하세요.</p>
+                  <Worksite cfg={cfg} ref={worksiteRef} busy={busy} onCurrent={() => run(fillSite)} />
                   <div className="fields">
                     {Object.entries({
-                      office: "근무지명",
-                      lat: "위도",
-                      lng: "경도",
                       company: "회사명",
                       contact: "개인정보 보호책임자",
                       mail: "문의 이메일",
@@ -874,15 +978,29 @@ function App() {
         </main>
       )}
       {modal?.locationError && (
-        <LocationHelp
-          issue={modal.locationError}
-          onClose={() => popup("")}
-          onFallback={modal.site ? undefined : () => popup("fallback")}
-          onRetry={() => {
-            popup("");
-            run(modal.site ? fillSite : record);
-          }}
-        />
+        <ScreenBoundary
+          dismiss={() => popup("")}
+          alternative={
+            modal.site || modal.locationError === "guide"
+              ? undefined
+              : () => popup("fallback")
+          }
+        >
+          <LocationHelp
+            issue={modal.locationError}
+            meters={modal.meters}
+            onClose={() => popup("")}
+            onFallback={
+              modal.site || modal.locationError === "guide"
+                ? undefined
+                : () => popup("fallback")
+            }
+            onRetry={() => {
+              popup("");
+              run(modal.site ? fillSite : record);
+            }}
+          />
+        </ScreenBoundary>
       )}
       {modal && !modal.locationError && (
         <div className="shade">
@@ -918,6 +1036,10 @@ function App() {
                 ) : (
                   <button onClick={logout}>로그아웃</button>
                 )}
+                <button onClick={() => popup({ locationError: "guide" })}>
+                  <MapPin />
+                  위치 권한 확인 방법
+                </button>
                 <button onClick={() => popup("gps")}>
                   위치 동의 관리 · {me.gps ? "동의" : "미동의"}
                 </button>
@@ -936,10 +1058,11 @@ function App() {
               <>
                 <h2>개인위치정보 이용 동의</h2>
                 <p>
-                  출퇴근 시 한 번만 현재 위치로 200m 이내 여부를 계산합니다.
-                  직원 좌표는 저장하거나 전송하지 않습니다. 근무지와 시각,
-                  결과는 수집 후 {cfg.days}일 동안 보관합니다. 거부해도 대체
-                  등록할 수 있습니다.
+                  출퇴근 버튼을 누를 때만 설정된 반경 {workRadius(cfg)}m 이내인지 기기에서
+                  확인합니다. 위치가 불안정하면 약 20초 안에 최대 4회까지
+                  측정합니다. 직원 좌표는 저장하거나 전송하지 않습니다. 근무지와
+                  시각, 결과는 수집 후 {cfg.days}일 동안 보관합니다. 거부해도
+                  대체 등록할 수 있습니다.
                 </p>
                 <button onClick={() => show(true)}>
                   동의서 전문 보기 <ChevronRight />
@@ -1036,7 +1159,7 @@ function App() {
                   </>
                 ) : (
                   <p>
-                    근무지 반경 200m 이내임을 확인하지 못했습니다. 서버에 제출한
+                    근무지 반경 {workRadius(cfg)}m 이내임을 확인하지 못했습니다. 서버에 제출한
                     시각을 기록합니다.
                   </p>
                 )}
@@ -1109,10 +1232,14 @@ function App() {
             say("");
           }}
         >
-          {error || toast || "처리 중…"}
+          {error || locating || toast || "처리 중…"}
         </button>
       )}
     </>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(
+  <ScreenBoundary>
+    <App />
+  </ScreenBoundary>,
+);

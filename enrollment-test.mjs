@@ -63,6 +63,7 @@ try {
   await assert.rejects(call(db, staff, "record", { ...p, mock: true }));
   await assert.rejects(call(db, staff, "record", { ...p, revision: 0 }));
   await call(db, staff, "record", p);
+  await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(
     (await call(db, staff, "record", { ...p, kind: "out" })).logs.length,
     2,

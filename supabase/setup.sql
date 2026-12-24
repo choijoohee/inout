@@ -9,7 +9,7 @@ create table attendance.options(
  id int primary key check(id=1), code text, mock boolean default false,
  config jsonb not null
 );
-insert into attendance.options values(1,null,false,'{"office":"","lat":null,"lng":null,"fallback":true,"edit":true,"company":"","contact":"","mail":"","days":null,"revision":0}');
+insert into attendance.options values(1,null,false,'{"office":"","lat":null,"lng":null,"fallback":true,"edit":true,"company":"","contact":"","mail":"","days":null,"revision":0,"radius":200,"address":""}');
 create table attendance.logs(
  id uuid primary key default gen_random_uuid(), owner uuid not null references attendance.people on delete cascade,
  day date not null, kind text not null check(kind in ('in','out')), at timestamptz not null,
@@ -84,7 +84,16 @@ begin
  or nullif(trim(p->>'company'),'') is null or nullif(trim(p->>'contact'),'') is null
  or not coalesce(p->>'mail' ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$',false)
  then raise exception '회사 정보, 좌표와 문의 이메일을 확인해 주세요.'; end if;
+ if p ? 'radius' then
+  if jsonb_typeof(p->'radius') is distinct from 'number' then raise exception '출퇴근 허용 반경을 확인해 주세요.'; end if;
+  if not ((p->>'radius')::numeric between 10 and 5000 and (p->>'radius')::numeric=trunc((p->>'radius')::numeric)) then
+   raise exception '출퇴근 허용 반경은 10~5000m 사이의 정수여야 합니다.'; end if;
+ end if;
+ if p ? 'address' and (jsonb_typeof(p->'address') is distinct from 'string' or length(p->>'address')>200) then
+  raise exception '근무지 주소를 확인해 주세요.'; end if;
  cfg:=jsonb_build_object('office',trim(p->>'office'),'lat',p->'lat','lng',p->'lng',
+ 'radius',coalesce((p->>'radius')::int,(cfg->>'radius')::int,200),
+ 'address',case when p ? 'address' then trim(p->>'address') when p->'lat'=cfg->'lat' and p->'lng'=cfg->'lng' then coalesce(cfg->>'address','') else '' end,
  'fallback',p->'fallback','edit',p->'edit','company',trim(p->>'company'),
  'contact',trim(p->>'contact'),'mail',p->>'mail','days',(p->>'days')::int,
  'revision',coalesce((cfg->>'revision')::int,0)+1);
