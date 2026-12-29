@@ -15,7 +15,8 @@ const server = await createServer({
     import React from "react";
     import {createRoot} from "react-dom/client";
     import Alerts from "/src/Alerts.jsx";
-    createRoot(document.getElementById("root")).render(React.createElement(Alerts,{me:{role:"member"}}));
+    const settingsHost = document.body.appendChild(document.createElement("div"));
+    createRoot(document.getElementById("root")).render(React.createElement(Alerts,{settingsHost,me:{role:"member"}}));
   `;
       },
     },
@@ -63,6 +64,8 @@ try {
   });
   await page.goto(origin);
   await page.locator(".alert-bell").click();
+  assert.equal(await page.locator("dialog").getByText("알림 설정").count(), 0);
+  await page.getByRole("button", { name: "닫기" }).click();
   await page.getByText("알림 설정", { exact: true }).click();
   await page.getByText("알림 시간 저장").click();
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));

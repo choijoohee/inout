@@ -1207,3 +1207,37 @@ a.mini {
   min-width: 0;
   margin: 0;
 }
+
+.account-group {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 14px;
+}
+.account-group h3 {
+  font-size: 13px;
+  color: #526582;
+  margin: 0 0 4px;
+}
+.account-group button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 44px;
+  padding: 10px 6px;
+  gap: 8px;
+  font-size: 14px;
+}
+.account-group button:hover {
+  background: #f2f6fc;
+}
+.account-group svg:last-child {
+  margin-left: auto;
+  color: #71829b;
+  flex-shrink: 0;
+}
+.account-logout {
+  border-top: 1px solid #e2e8f0;
+  color: #b33232;
+  padding: 14px 0;
+}

@@ -10,7 +10,7 @@ function shift(day, n) {
   return date.toISOString().slice(0, 10);
 }
 const monday = (day) => shift(day, -((new Date(day).getUTCDay() + 6) % 7));
-const pastScheduleMessage = "지난 일정은 수정할 수 없습니다.";
+const pastScheduleMessage = "이전 주 일정은 수정할 수 없습니다.";
 const weekdays = "월화수목금";
 
 function Shift({ person, date }) {
@@ -70,7 +70,7 @@ export default function Schedule({ today }) {
   }, [week]);
   const me = team[0];
   const targetDay = scope === "week" ? week : scope;
-  const locked = targetDay < today;
+  const locked = week < monday(today);
   const override = me?.days[scope];
   const hours = override || me?.base;
   const [draft, edit] = useState({});
@@ -159,7 +159,7 @@ export default function Schedule({ today }) {
                 </select>
               </label>
               <label>
-                시작
+                시작시간
                 <input
                   required
                   disabled={busy || locked}
@@ -170,7 +170,7 @@ export default function Schedule({ today }) {
                 />
               </label>
               <label>
-                기준 종료
+                종료 시간
                 <input
                   required
                   disabled={busy || locked}
@@ -195,7 +195,7 @@ export default function Schedule({ today }) {
                 </label>
                 <output>근무 예정 {preview}</output>
                 <small>
-                  점심시간을 사용하지 않으면 기준 종료가 1시간 앞당겨집니다.
+                  점심시간을 사용하지 않으면 종료 시간이 1시간 앞당겨집니다.
                   4시간 이하 일정은 그대로 유지됩니다.
                 </small>
               </div>
@@ -203,13 +203,7 @@ export default function Schedule({ today }) {
                 저장
               </button>
             </form>
-            {locked && (
-              <p>
-                {scope === "week" && days.at(-1) >= today
-                  ? "월요일이 지나 주간 기본 시간은 변경할 수 없습니다. 적용 범위에서 오늘 또는 이후 날짜를 선택하세요."
-                  : "지난 일정은 조회만 가능합니다."}
-              </p>
-            )}
+            {locked && <p>이전 주 일정은 조회만 가능합니다.</p>}
             {override && (
               <button disabled={busy} onClick={() => change("reset")}>
                 하루 변경 취소

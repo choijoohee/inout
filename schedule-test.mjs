@@ -39,16 +39,15 @@ try {
     (await call(db, admin, "schedule.read", { day })).find(
       (x) => x.id === employee,
     );
-  const { today, yesterday } = (await db.query(
-    "select current_date::text today, (current_date-1)::text yesterday"
+  const { monday, previous } = (await db.query(
+    "select d::text monday, (d-1)::text previous from (select date_trunc('week', statement_timestamp() at time zone 'Asia/Seoul')::date d) t"
   )).rows[0];
-  await read(yesterday);
-  for (const op of ["day", "reset", "week"])
-    await assert.rejects(save(op, yesterday), /지난 일정/);
-  await save("day", today);
-  await save("reset", today);
-  if (new Date(today).getUTCDay() !== 1)
-    await assert.rejects(save("week", today), /지난 일정/);
+  await read(previous);
+  for (const op of ["day", "reset", "week"]) {
+    await assert.rejects(save(op, previous), /이전 주 일정/);
+    await save(op, monday);
+  }
+  await db.query("delete from attendance.schedules where owner=$1 and day=$2 and weekly", [employee, monday]);
   await save("week", "2054-12-30");
   await save("day", "2054-12-31", "10:00");
   assert.equal((await read("2054-12-28")).days["2054-12-31"], "10:00–18:00");

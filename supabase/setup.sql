@@ -299,8 +299,8 @@ begin
  if d is null or not isfinite(d) then raise exception '날짜를 확인하세요.'; end if;
  monday:=d-extract(isodow from d)::int+1;
  if action <> 'schedule.read' and
-    (case when action='schedule.week' then monday else d end) < (statement_timestamp() at time zone 'Asia/Seoul')::date then
-   raise exception '지난 일정은 수정할 수 없습니다.';
+    monday < date_trunc('week', statement_timestamp() at time zone 'Asia/Seoul')::date then
+   raise exception '이전 주 일정은 수정할 수 없습니다.';
  end if;
  if action='schedule.reset' then
    delete from schedules where owner=u and day=d and not weekly;

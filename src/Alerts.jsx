@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import React, { useEffect, useRef, useState } from "react";
 import { Bell, X, ChevronRight, Settings2 } from "lucide-react";
 import { client, day, time } from "./api";
@@ -95,7 +96,7 @@ function Schedule({ settings, save, busy }) {
     </form>
   );
 }
-export default function Alerts({ me, navigate }) {
+export default function Alerts({ me, navigate, settingsHost }) {
   const [data, set] = useState(null),
     [open, show] = useState(() =>
       new URLSearchParams(location.search).has("alerts"),
@@ -210,12 +211,22 @@ export default function Alerts({ me, navigate }) {
         <Bell />
         {count > 0 && <span>{count > 99 ? "99+" : count}</span>}
       </button>
+      {settingsHost && createPortal(
+        <button onClick={() => {
+          edit(true);
+          say("");
+          show(true);
+        }}>
+          <Settings2 />알림 설정<ChevronRight />
+        </button>,
+        settingsHost,
+      )}
       {open && (
         <dialog
           ref={dialog}
           className="alert-box"
           onCancel={() => show(false)}
-          aria-label="알림"
+          aria-label={settings ? "알림 설정" : "알림"}
         >
           <div className="row">
             <h2>{settings ? "알림 설정" : "알림"}</h2>
@@ -231,15 +242,6 @@ export default function Alerts({ me, navigate }) {
             </button>
           </div>
           <div className="row">
-            <button
-              onClick={() => {
-                edit(!settings);
-                say("");
-              }}
-            >
-              <Settings2 />
-              {settings ? "알림 목록" : "알림 설정"}
-            </button>
             {!settings && count > 0 && (
               <button
                 disabled={busy}

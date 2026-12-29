@@ -300,6 +300,7 @@ function App() {
       window.removeEventListener("focus", update);
     };
   }, [busy, modal, ready, missing?.day, today]);
+  const [settingsHost, setSettingsHost] = useState(null);
   const worksiteRef = useRef(null);
   const [locating, progress] = useState("");
   async function measure() {
@@ -402,6 +403,7 @@ function App() {
   const alerts = me && !demo && (
     <Alerts
       key={me.id}
+      settingsHost={settingsHost}
       me={me}
       navigate={(dest) =>
         run(async () => {
@@ -1068,6 +1070,29 @@ function App() {
                   {me.name} · {admin ? "관리자" : "직원"}
                 </h2>
                 <p>{demo ? "로컬 체험 · 테스트 데이터만 사용" : me.email}</p>
+                <section className="account-group">
+                  <h3>사용자 권한</h3>
+                  <button onClick={() => popup({ locationError: "guide" })}>
+                    <MapPin />위치 서비스<ChevronRight />
+                  </button>
+                  <button onClick={() => popup("gps")}>
+                    <ShieldCheck />위치 동의 관리
+                    <small>{me.gps ? "동의" : "미동의"}</small><ChevronRight />
+                  </button>
+                  {!demo && <div ref={setSettingsHost} />}
+                </section>
+                <section className="account-group">
+                  <h3>사용자 약관</h3>
+                  <button onClick={() => show(true)}>
+                    개인정보 처리방침 및 이용 동의<ChevronRight />
+                  </button>
+                {data.consents?.map((c) => (
+                  <small key={c.stamp}>
+                    {day(new Date(c.stamp))} {time(c.stamp)} · v{c.version} ·
+                    위치 {c.gps ? "동의" : "미동의"}
+                  </small>
+                ))}
+                </section>
                 {demo ? (
                   <>
                     <button
@@ -1084,24 +1109,10 @@ function App() {
                     </button>
                   </>
                 ) : (
-                  <button onClick={logout}>로그아웃</button>
+                  <button className="account-logout" onClick={logout}>
+                    <LogOut />로그아웃
+                  </button>
                 )}
-                <button onClick={() => popup({ locationError: "guide" })}>
-                  <MapPin />
-                  위치 권한 확인 방법
-                </button>
-                <button onClick={() => popup("gps")}>
-                  위치 동의 관리 · {me.gps ? "동의" : "미동의"}
-                </button>
-                <button onClick={() => show(true)}>
-                  개인정보 처리방침 및 이용 동의
-                </button>
-                {data.consents?.map((c) => (
-                  <small key={c.stamp}>
-                    {day(new Date(c.stamp))} {time(c.stamp)} · v{c.version} ·
-                    위치 {c.gps ? "동의" : "미동의"}
-                  </small>
-                ))}
               </>
             )}
             {modal === "gps" && (

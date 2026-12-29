@@ -78,6 +78,7 @@ try {
     assert.ok(layout.fits, String(width));
     assert.equal(layout.stacked, layout.narrow);
   }
+  assert.ok(await page.locator("[name=start]").isEnabled());
   await click("‹ 이전 주");
   const scope = page.locator(".schedule select");
   await scope.selectOption("week");
@@ -89,7 +90,7 @@ try {
     await dialog.accept();
   });
   await click("저장");
-  assert.deepEqual(alerts, [["alert", "지난 일정은 수정할 수 없습니다."]]);
+  assert.deepEqual(alerts, [["alert", "이전 주 일정은 수정할 수 없습니다."]]);
   await click("다음 주 ›");
   await scope.waitFor();
   await click("다음 주 ›");
