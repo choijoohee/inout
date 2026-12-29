@@ -140,11 +140,16 @@ export default function Worksite({ cfg, busy, onCurrent, ref }) {
     );
     return () => {
       stopResize();
-      listeners.forEach((l) => maps.Event.removeListener(l));
-      marker.setMap(null);
-      circle.setMap(null);
-      map.destroy();
       objects.current = null;
+      // 인증 실패 시 지도 SDK가 먼저 내부 객체를 해제할 수 있다.
+      try {
+        listeners.forEach((l) => maps.Event.removeListener(l));
+        marker.setMap(null);
+        circle.setMap(null);
+        map.destroy();
+      } catch (error) {
+        console.warn("지도 정리 중 오류", error);
+      }
     };
   }, [maps]);
   useEffect(() => {

@@ -104,13 +104,31 @@ export default function Alerts({ me, navigate }) {
     [message, say] = useState(""),
     [busy, wait] = useState(false);
   const dialog = useRef(null),
-    seq = useRef(0);
+    seq = useRef(0),
+    writing = useRef(false),
+    refreshPending = useRef(false);
   const pending = me.role === "pending";
   async function load(op = "list", payload = {}) {
+    const write = op !== "list";
+    if (!write && writing.current) {
+      refreshPending.current = true;
+      return;
+    }
+    if (write) writing.current = true;
     const serial = ++seq.current;
-    const sub = await subscription().catch(() => null);
-    const next = await rpc(op, { endpoint: sub?.endpoint, ...payload });
-    if (serial === seq.current) set(next);
+    try {
+      const sub = await subscription().catch(() => null);
+      const next = await rpc(op, { endpoint: sub?.endpoint, ...payload });
+      if (serial === seq.current) set(next);
+    } finally {
+      if (write) {
+        writing.current = false;
+        if (refreshPending.current) {
+          refreshPending.current = false;
+          load().catch(() => say("알림을 불러오지 못했습니다."));
+        }
+      }
+    }
   }
   async function act(fn) {
     if (busy) return;

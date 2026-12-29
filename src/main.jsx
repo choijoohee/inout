@@ -1,3 +1,5 @@
+import Schedule from "./Schedule";
+import Leave, {confirmed,leaveName,needsLeaveApproval} from "./Leave";
 import Alerts, { disconnect } from "./Alerts";
 import LocationHelp from "./LocationHelp";
 import Worksite from "./Worksite.jsx";
@@ -33,6 +35,7 @@ const types = {
   edit: "정정",
   fallback: "대체 등록",
   gps: "위치 인증",
+  auto_checkout: "자동 퇴근",
   pending: "승인 대기",
   approved: "승인 완료",
   auto: "즉시 반영",
@@ -181,6 +184,7 @@ function App() {
   const [invite, setInvite] = useState("");
   const [data, set] = useState(null),
     [page, go] = useState("홈"),
+    [adminTab, selectAdmin] = useState(null),
     [modal, open] = useState(""),
     [error, err] = useState(""),
     [busy, wait] = useState(false),
@@ -200,16 +204,30 @@ function App() {
     (x) => x.owner === me?.id && x.mock === mock,
   );
   const month = filter || today.slice(0, 7);
-  const dates = recordDates(my, histories, page === "기록" ? month : null);
+  const approvedLeave=(data?.leave?.items||[]).filter(x=>x.owner===me?.id&&confirmed(x));
+  const dates = recordDates(my, page==="기록"?[...histories,...approvedLeave]:histories, page === "기록" ? month : null);
   const log = (d, k) => my.find((l) => l.day === d && l.kind === k);
   const a = log(today, "in"),
     b = log(today, "out"),
-    kind = a ? "out" : "in",
+    awaitingIn = !a && histories.find(
+      (r) => r.day === today && r.kind === "in" && !r.old && r.state === "pending",
+    ),
+    kind = a || awaitingIn ? "out" : "in",
     pending = histories.find(
       (r) => r.day === today && r.state === "pending" && r.kind === kind,
     );
+  const closedDays = new Set(my.filter((l) => l.kind === "out").map((l) => l.day));
+  for (const r of histories) {
+    if (r.kind === "out" && r.state === "pending") closedDays.add(r.day);
+  }
+  const missing = kind === "in" && my.find(
+    (l) => l.kind === "in" && l.day < today && !closedDays.has(l.day),
+  );
   const tasks = requests.filter((x) => x.state === "pending");
-  const pendingApprovals = tasks.length + users.filter((u) => u.role === "pending").length;
+  const panel = adminTab ?? (cfg?.office ? "승인" : "설정");
+  const applicants = users.filter((u) => u.role === "pending");
+  const pendingApprovals = tasks.length + applicants.length +
+    (data?.leave?.items.filter(needsLeaveApproval).length ?? 0);
   const msg = (s) => {
     say(s);
     setTimeout(() => say(""), 3500);
@@ -274,8 +292,14 @@ function App() {
       if (!busy && !modal && ready) refresh().catch((e) => err(e.message));
     };
     window.addEventListener("focus", update);
-    return () => window.removeEventListener("focus", update);
-  }, [busy, modal, ready]);
+    // Refresh an open page while the midnight job closes yesterday's shift.
+    const timer = missing && missing.day === day(new Date(Date.now() - 86400000))
+      ? setInterval(update, 15000) : null;
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", update);
+    };
+  }, [busy, modal, ready, missing?.day, today]);
   const worksiteRef = useRef(null);
   const [locating, progress] = useState("");
   async function measure() {
@@ -301,11 +325,11 @@ function App() {
       }
       if (!withinWorkRadius(distance(coords, cfg), cfg)) return popup("fallback");
     }
-    await save(
-      "record",
-      { kind, mode: "gps", office: cfg.office, mock },
-      types[kind] + "이 기록되었습니다.",
-    );
+    const result = await save("record", { kind, mode: "gps", office: cfg.office, mock });
+    msg(result.requests.some((r) => r.owner === me.id && r.mock === mock &&
+      r.day === today && r.kind === kind && r.state === "pending")
+      ? "퇴근 신청이 접수되었습니다."
+      : types[kind] + "이 기록되었습니다.");
   }
   const form = (fn) => (e) => {
     e.preventDefault();
@@ -383,7 +407,8 @@ function App() {
         run(async () => {
           await refresh();
           filterBy(null);
-          go(dest);
+          selectAdmin(null);
+          go(dest === "신청 내역" ? "기록" : dest);
         })
       }
     />
@@ -491,6 +516,9 @@ function App() {
     </>
   );
   function history(r, review = false) {
+    const needsIn = review && r.kind === "out" && r.state === "pending" &&
+      requests.some((x) => x.owner === r.owner && x.mock === r.mock && x.day === r.day &&
+        x.kind === "in" && !x.old && x.state === "pending");
     return (
       <div key={r.id} className="item">
         <div>
@@ -516,7 +544,8 @@ function App() {
             {r.note}
           </small>
         </div>
-        {review && r.state === "pending" && (
+        {needsIn && <small>출근 신청을 먼저 처리해 주세요.</small>}
+        {review && !needsIn && r.state === "pending" && (
           <button className="mini" onClick={() => popup({ review: r })}>
             처리
           </button>
@@ -526,7 +555,7 @@ function App() {
   }
   const empty = <p className="empty">표시할 기록이 없습니다.</p>;
   const records = (
-    <section className="card records">
+    <section className="card records" data-home={page === "홈"}>
       <div className="row">
         <h2>{page === "홈" ? "최근 출퇴근 기록" : "출퇴근 기록"}</h2>
         {page === "홈" ? (
@@ -540,7 +569,7 @@ function App() {
           </button>
         ) : (
           <button className="mini" onClick={() => popup({ edit: today })}>
-            정정 신청
+            근태 정정 신청
           </button>
         )}
       </div>
@@ -586,7 +615,7 @@ function App() {
         <span>퇴근</span>
         <span>근무 시간</span>
         <span>상태</span>
-        <span>정정</span>
+        {page !== "홈" && <span>정정</span>}
       </div>
       {!dates.length &&
         (page === "기록" ? (
@@ -595,13 +624,14 @@ function App() {
           empty
         ))}
       {dates.slice(0, page === "홈" ? 5 : undefined).map((d) => {
+        const vacation=approvedLeave.filter(x=>x.day===d);
         const i = log(d, "in"),
           o = log(d, "out"),
           q = histories.find((x) => x.day === d && x.state === "pending"),
           m = [i?.mode, o?.mode];
         return (
           <div key={d} className="grid">
-            <b>{dateLabel(d)}</b>
+            <b>{dateLabel(d)}{vacation.map(x=><small key={x.id} style={{display:"block"}}>{leaveName(x)}</small>)}</b>
             <span>{time(i?.at)}</span>
             <span>{time(o?.at)}</span>
             <span>{period(i?.at, o?.at)}</span>
@@ -609,6 +639,7 @@ function App() {
               <em className={q ? "amber" : o ? "green" : ""}>
                 {q
                   ? "승인 대기"
+                  : o?.mode === "auto_checkout" ? types.auto_checkout
                   : m.includes("fallback")
                     ? "대체 등록"
                     : m.includes("edit")
@@ -617,12 +648,14 @@ function App() {
                         ? "정상"
                         : i
                           ? "근무 중"
-                          : "반려"}
+                          : vacation.length ? "휴가" : "반려"}
               </em>
             </span>
-            <button aria-label={d + " 정정"} onClick={() => popup({ edit: d })}>
-              <PencilLine />
-            </button>
+            {page !== "홈" && (
+              <button aria-label={d + " 정정"} onClick={() => popup({ edit: d })}>
+                <PencilLine />
+              </button>
+            )}
           </div>
         );
       })}
@@ -639,17 +672,18 @@ function App() {
           {ready && (
             <>
               <nav>
-                {["홈", "기록", "신청 내역", ...(admin ? ["관리자"] : [])].map(
-                  (x, i) => (
+                {["홈", "기록", "근무시간", ...(data.leave ? ["휴가"] : []), ...(admin ? ["관리자"] : [])].map(
+                  (x) => (
                     <button
                       key={x}
                       className={page === x ? "active" : ""}
                       onClick={() => {
+                        if (page !== x) selectAdmin(null);
                         go(x);
                         filterBy(null);
                       }}
                     >
-                      {["홈", "출퇴근 기록", "신청 내역", "관리자"][i]}
+                      {x === "기록" ? "출퇴근" : x}
                     </button>
                   ),
                 )}
@@ -685,7 +719,7 @@ function App() {
               {page === "홈"
                 ? "오늘의 근무"
                 : page === "기록"
-                  ? "출퇴근 기록"
+                  ? "출퇴근"
                   : page === "관리자"
                     ? "관리자 설정"
                     : page}
@@ -717,7 +751,7 @@ function App() {
                 근무지와 회사 정보를 저장한 뒤 직원 초대와 출퇴근이 가능합니다.
               </p>
               {admin && (
-                <button className="primary" onClick={() => go("관리자")}>
+                <button className="primary" onClick={() => { selectAdmin("설정"); go("관리자"); }}>
                   근무지 등록
                 </button>
               )}
@@ -746,16 +780,20 @@ function App() {
                 </div>
                 <button
                   className="primary punch"
-                  disabled={!cfg.office || busy || !!b || !!pending}
+                  disabled={!cfg.office || busy || !!b || !!pending || !!missing}
                   onClick={() => run(record)}
                 >
-                  {b ? <Check /> : a ? <LogOut /> : <LogIn />}
-                  {b
+                  {b ? <Check /> : kind === "out" ? <LogOut /> : <LogIn />}
+                  {missing ? "출근 불가" : b
                     ? "퇴근 완료"
                     : pending
                       ? "승인 대기"
-                      : types[kind] + "하기"}
+                      : awaitingIn ? "퇴근 신청" : types[kind] + "하기"}
                 </button>
+                {awaitingIn && (
+                  <p>출근 승인 대기 중입니다. 출근이 반려되면 퇴근 신청도 함께 반려됩니다.</p>
+                )}
+                {missing && <p>{missing.day} 퇴근 기록이 없습니다.</p>}
               </section>
               <section className="card summary">
                 <div className="row">
@@ -763,7 +801,8 @@ function App() {
                   <em className={a ? "green" : "gray"}>
                     ● &nbsp;
                     {pending
-                      ? "승인 대기"
+                      ? "퇴근 승인 대기"
+                      : awaitingIn ? "출근 승인 대기"
                       : b
                         ? "퇴근 완료"
                         : a
@@ -799,20 +838,42 @@ function App() {
               </section>
             </div>
           )}
-          {["홈", "기록"].includes(page) && records}
-          {page === "신청 내역" && (
-            <section className="card">
-              <h2>대체 등록 및 정정 이력</h2>
-              {histories.length ? histories.map((x) => history(x)) : empty}
-            </section>
+          {admin && page === "관리자" && (
+            <div className="admin-menu" role="group" aria-label="관리자 메뉴">
+              {["승인", "직원", ...(data.leave ? ["휴가"] : []), "기록", "설정"].map((tab) => (
+                <button key={tab} aria-pressed={panel === tab} onClick={() => selectAdmin(tab)}>
+                  {tab}
+                  {tab === "승인" && pendingApprovals > 0 && <span>{pendingApprovals}</span>}
+                </button>
+              ))}
+            </div>
           )}
+          {page === "근무시간" && <Schedule key={me.id} today={today} />}
+          {data.leave && (page === "휴가" || (admin && page === "관리자")) && (
+            <Leave key={me.id + page} {...{ data, page, today, busy, panel }}
+              send={(action, p, title) => run(() => save("leave." + action, p, title))} />
+          )}
+          {["홈", "기록"].includes(page) && records}
           {page === "관리자" && admin && (
             <>
-              <section className="card">
-                <h2>
-                  가입 및 근태 승인
-                  {pendingApprovals > 0 ? ` · ${pendingApprovals}` : ""}
-                </h2>
+              {panel === "승인" && (
+                <section className="card">
+                  <h2>가입 및 근태 승인 · {applicants.length + tasks.length}</h2>
+                  {applicants.map((u) => (
+                    <div key={u.id} className="item">
+                      <span>{u.name} · {u.email}</span>
+                      <button className="mini" disabled={busy}
+                        onClick={() => run(() => save("approveUser", { id: u.id }, "가입 승인 완료"))}>
+                        가입 승인
+                      </button>
+                    </div>
+                  ))}
+                  {tasks.map((x) => history(x, true))}
+                  {!applicants.length && !tasks.length && <p className="empty">대기 중인 가입·근태 요청이 없습니다.</p>}
+                </section>
+              )}
+              <section className="card" hidden={panel !== "직원"}>
+                <h2>직원 관리 · {users.length}</h2>
                 {cfg.office && !demo && (
                   <div className="setup">
                     <button
@@ -853,25 +914,11 @@ function App() {
                     <span>
                       {u.name} · {u.email}
                     </span>
-                    {u.role === "pending" ? (
-                      <button
-                        className="mini"
-                        onClick={() =>
-                          run(() =>
-                            save("approveUser", { id: u.id }, "가입 승인 완료"),
-                          )
-                        }
-                      >
-                        가입 승인
-                      </button>
-                    ) : (
-                      <small>{u.role === "admin" ? "관리자" : "직원"}</small>
-                    )}
+                    <small>{u.role === "pending" ? "가입 대기" : u.role === "admin" ? "관리자" : "직원"}</small>
                   </div>
                 ))}
-                {tasks.map((x) => history(x, true))}
               </section>
-              <section className="card">
+              <section className="card" hidden={panel !== "설정"}>
                 <form
                   id="worksite"
                   onSubmit={form((f) =>
@@ -901,9 +948,10 @@ function App() {
                     해제하면 새 신청부터 즉시 반영합니다. 기존 대기 건은
                     유지됩니다.
                   </small>
-                  <h2>근무지 및 개인정보 설정</h2>
+                  <h2>근무지 설정</h2>
                   <p>주소를 검색하거나 지도에서 위치를 지정하고 출퇴근 허용 반경을 설정하세요.</p>
                   <Worksite cfg={cfg} ref={worksiteRef} busy={busy} onCurrent={() => run(fillSite)} />
+                  <h2>회사 및 개인정보 설정</h2>
                   <div className="fields">
                     {Object.entries({
                       company: "회사명",
@@ -951,8 +999,9 @@ function App() {
                   <button className="primary">설정 저장</button>
                 </form>
               </section>
-              <section className="card">
+              <section className="card" hidden={panel !== "기록"}>
                 <h2>직원별 출퇴근 기록 · {mock ? "모의" : "실제"}</h2>
+                {!logs.some((l) => l.mock === mock) && empty}
                 {logs
                   .filter((l) => l.mock === mock)
                   .map((l) => (
@@ -966,8 +1015,9 @@ function App() {
                     </div>
                   ))}
               </section>
-              <section className="card">
+              <section className="card" hidden={panel !== "기록"}>
                 <h2>처리 이력</h2>
+                {!requests.some((r) => r.state !== "pending") && empty}
                 {requests
                   .filter((r) => r.state !== "pending")
                   .map((x) => history(x, true))}
@@ -1083,7 +1133,7 @@ function App() {
                 >
                   {me.gps ? "동의 철회" : "위치 이용 동의"}
                 </button>
-                {!me.gps && (
+                {!me.gps && !missing && !pending && !b && (
                   <button onClick={() => popup("fallback")}>
                     동의하지 않고 대체 등록
                   </button>
@@ -1147,7 +1197,7 @@ function App() {
                     </label>
                     <label>
                       구분
-                      <select name="kind">
+                      <select name="kind" defaultValue={modal.kind || "in"}>
                         <option value="in">출근</option>
                         <option value="out">퇴근</option>
                       </select>
@@ -1173,7 +1223,7 @@ function App() {
                   />
                 </label>
                 <button className="primary">
-                  {cfg[modal.edit ? "edit" : "fallback"]
+                  {awaitingIn && !modal.edit ? "퇴근 신청" : cfg[modal.edit ? "edit" : "fallback"]
                     ? "승인 요청"
                     : "즉시 등록"}
                 </button>

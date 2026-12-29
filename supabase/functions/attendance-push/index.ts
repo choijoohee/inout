@@ -30,13 +30,18 @@ Deno.serve(async (req) => {
       expired: string[] = [];
     await Promise.all(
       batch.jobs.map(
-        async (job: { id: string; sub: object; message: string }) => {
+        async (job: {
+          id: string;
+          sub: object;
+          message: string;
+          ttl?: number;
+        }) => {
           try {
             const { endpoint, headers, body } = push.generateRequestDetails(
               job.sub,
               JSON.stringify({ id: job.id, message: job.message }),
               {
-                TTL: 300,
+                TTL: job.ttl ?? 300,
                 urgency: "high",
                 vapidDetails: {
                   subject: "https://inout-gps-poc.vercel.app",
@@ -51,11 +56,12 @@ Deno.serve(async (req) => {
               redirect: "error",
               signal: AbortSignal.timeout(8500),
             });
+            console.info("attendance-push", { id: job.id, status: r.status });
             if (r.ok) done.push(job.id);
             if ([404, 410].includes(r.status)) expired.push(job.id);
             await r.body?.cancel();
           } catch {
-            /* Leave unacknowledged deliveries for retry. */
+            console.warn("attendance-push", { id: job.id, status: "error" });
           }
         },
       ),
