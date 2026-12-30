@@ -84,10 +84,6 @@
   .schedule .weekbar button {
     padding: 3px;
   }
-  header nav {
-    gap: 12px;
-    justify-content: space-between;
-  }
 }
 .schedule .daily-list {
   display: none;

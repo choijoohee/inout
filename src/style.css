@@ -583,9 +583,14 @@ summary {
   nav {
     order: 3;
     width: 100%;
-    gap: 24px;
-    height: 44px;
+    gap: 0;
+    height: 48px;
     font-size: 14px;
+  }
+  nav button {
+    flex: 1 0 0;
+    padding-inline: 0;
+    white-space: nowrap;
   }
   .top,
   .fields {

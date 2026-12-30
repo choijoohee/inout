@@ -1101,7 +1101,7 @@ function App() {
                   <button onClick={() => show(true)}>
                     개인정보 처리방침 및 이용 동의<ChevronRight />
                   </button>
-                {data.consents?.map((c) => (
+                {data.consents?.slice(0, 1).map((c) => (
                   <small key={c.stamp}>
                     {day(new Date(c.stamp))} {time(c.stamp)} · v{c.version} ·
                     위치 {c.gps ? "동의" : "미동의"}
