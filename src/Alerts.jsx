@@ -11,6 +11,17 @@ async function subscription() {
   const reg = await navigator.serviceWorker.getRegistration();
   return reg?.pushManager.getSubscription();
 }
+function installationId() {
+  if (!supported) return;
+  const key = "inout.push.installation";
+  try {
+    const id = localStorage.getItem(key) || crypto.randomUUID();
+    localStorage.setItem(key, id);
+    return id;
+  } catch {
+    return undefined;
+  }
+}
 async function rpc(op = "list", p = {}) {
   const { data, error } = await client.rpc("inout_alerts", { op, p });
   if (error) throw error;
@@ -19,6 +30,7 @@ async function rpc(op = "list", p = {}) {
 export async function disconnect() {
   const sub = await subscription();
   if (!sub) return;
+  // 로그아웃 시 기기 설정은 유지하고 발송만 중지한다.
   await Promise.allSettled([
     rpc("unsubscribe", { endpoint: sub.endpoint }),
     sub.unsubscribe(),
@@ -119,7 +131,11 @@ export default function Alerts({ me, navigate, settingsHost }) {
     const serial = ++seq.current;
     try {
       const sub = await subscription().catch(() => null);
-      const next = await rpc(op, { endpoint: sub?.endpoint, ...payload });
+      const next = await rpc(op, {
+        installation: installationId(),
+        endpoint: sub?.endpoint,
+        ...payload,
+      });
       if (serial === seq.current) set(next);
     } finally {
       if (write) {
@@ -177,23 +193,40 @@ export default function Alerts({ me, navigate, settingsHost }) {
     load().catch(() => say("알림을 불러오지 못했습니다."));
     return () => el.close();
   }, [open]);
-  async function toggle() {
-    if (data.subscribed) {
-      await disconnect();
-      await load();
-      return say("이 기기에서 알림을 껐습니다.");
-    }
-    if ((await Notification.requestPermission()) !== "granted")
-      throw Error("브라우저의 사이트 설정에서 알림을 허용해 주세요.");
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!data || restored.current || busy || !supported) return;
+    restored.current = true;
+    if (
+      data.pushEnabled &&
+      !data.subscribed &&
+      data.key &&
+      Notification.permission === "granted"
+    )
+      act(() => connect(data.key));
+  }, [data, busy]);
+  async function connect(key) {
     const reg = await navigator.serviceWorker.register("/sw.js");
     await navigator.serviceWorker.ready;
     const sub =
       (await reg.pushManager.getSubscription()) ||
       (await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: data.key,
+        applicationServerKey: key,
       }));
     await load("subscribe", sub.toJSON());
+  }
+  async function toggle() {
+    restored.current = true;
+    if (data.subscribed) {
+      const sub = await subscription();
+      await load("unsubscribe", { endpoint: sub?.endpoint });
+      if (sub) await sub.unsubscribe();
+      return say("이 기기에서 알림을 껐습니다.");
+    }
+    if ((await Notification.requestPermission()) !== "granted")
+      throw Error("브라우저의 사이트 설정에서 알림을 허용해 주세요.");
+    await connect(data.key);
     say("기기 알림을 켰습니다.");
   }
   const count = data?.count || 0;
