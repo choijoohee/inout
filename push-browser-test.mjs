@@ -12,6 +12,7 @@ const server = await createServer({
       load(id) {
         if (id === "/push-test.js")
           return `
+    import "/src/style.css";
     import React from "react";
     import {createRoot} from "react-dom/client";
     import Alerts from "/src/Alerts.jsx";
@@ -62,9 +63,20 @@ try {
     if (url.origin !== origin) return route.abort();
     return route.continue();
   });
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(origin);
   await page.locator(".alert-bell").click();
-  assert.equal(await page.locator("dialog").getByText("알림 설정").count(), 0);
+  await page.locator("dialog").getByRole("button", { name: "알림 설정" }).click();
+  await page.getByText("출근 알림").click();
+  assert(await page.getByLabel("출근 예정 시각").isEnabled());
+  for (const height of [812, 560]) {
+    await page.setViewportSize({ width: 375, height });
+    await page.getByLabel("일요일").scrollIntoViewIfNeeded();
+    assert(await page.locator(".alert-content").evaluate(el => el.scrollWidth <= el.clientWidth));
+    const save = await page.getByText("알림 시간 저장").boundingBox();
+    assert(save.y + save.height <= height);
+  }
+  await page.getByLabel("알림 목록으로").click();
   await page.getByRole("button", { name: "닫기" }).click();
   await page.getByText("알림 설정", { exact: true }).click();
   await page.getByText("알림 시간 저장").click();

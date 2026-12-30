@@ -59,14 +59,38 @@ try {
   assert.equal((await read("2054-12-31")).base, "09:00–18:00");
   assert.deepEqual((await save("reset", "2054-12-31"))[0].days, {});
   await assert.rejects(save("week", "2055-01-04", "19:00"), /종료/);
+  const other = (await db.query("select id from attendance.people where role='pending'")).rows[0].id;
+  const assign = (role) => call(db, admin, "setRole", { id: other, role });
+  await assert.rejects(call(db, other, "schedule.read", { day: monday }), /승인/);
+  await assert.rejects(assign("member"), /승인/);
+  await call(db, admin, "approveUser", { id: other });
+  await assign("temporary");
+  const day = "2054-12-28";
+  for (const viewer of [admin, other, employee]) {
+    const expected = viewer === employee ? [employee] : [admin, other, employee];
+    for (const op of ["day", "read", "reset"]) {
+      const rows = await call(db, viewer, "schedule." + op, {
+        day, start: "10:00", end: "18:00", owner: employee,
+      });
+      assert.deepEqual(rows.map(x => x.id).sort(), expected.slice().sort());
+      assert.equal(rows[0].id, viewer);
+      assert.equal(rows[0].days[day], op === "reset" ? undefined : "10:00–18:00");
+      assert.ok(rows.slice(1).every(x => !x.days[day]));
+    }
+  }
+  await assert.rejects(call(db, employee, "setRole", { id: other, role: "admin" }), /관리자/);
+  await assert.rejects(assign("pending"), /권한/);
+  await assign("admin");
+  assert.equal((await save("read", day)).length, 1);
+  await assign("member");
   await db.exec(`insert into attendance.leave_requests(owner,day,units,slot,state,reason)
-    values ('${admin}','2054-12-28',4,0,'approved','private'),
-           ('${admin}','2054-12-29',2,0,'cancel',null),
-           ('${admin}','2054-12-30',4,0,'pending',null),
-           ('${admin}','2054-12-31',4,0,'cancelled',null),
-           ('${admin}','2055-01-04',4,0,'approved',null)`);
+    values ('${other}','2054-12-28',4,0,'approved','private'),
+           ('${other}','2054-12-29',2,0,'cancel',null),
+           ('${other}','2054-12-30',4,0,'pending',null),
+           ('${other}','2054-12-31',4,0,'cancelled',null),
+           ('${other}','2055-01-04',4,0,'approved',null)`);
   const colleague = (await save("read", "2054-12-28")).find(
-    (x) => x.id === admin,
+    (x) => x.id === other,
   );
   assert.deepEqual(colleague.leave, { "2054-12-28": 4, "2054-12-29": 2 });
   assert.deepEqual(colleague.leaveSlots, {
@@ -90,13 +114,6 @@ try {
   assert.equal(changed.base, "09:00–18:00");
   await save("reset", config.day);
   assert.deepEqual((await read(config.day)).dailyLunch, {});
-  const pending = (
-    await db.query("select id from attendance.people where role='pending'")
-  ).rows[0];
-  await assert.rejects(
-    call(db, pending.id, "schedule.read", { day: "2055-01-04" }),
-    /승인/,
-  );
 } finally {
   await db.close();
 }

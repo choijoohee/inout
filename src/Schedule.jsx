@@ -44,16 +44,16 @@ function Shift({ person, date }) {
   );
 }
 
-export default function Schedule({ today }) {
+export default function Schedule({ today, userId }) {
   const [week, setWeek] = useState(monday(today));
   const [scope, select] = useState("week");
-  const [team, setTeam] = useState([]);
+  const [team, setTeam] = useState(null);
   const [busy, wait] = useState(false);
   const [message, notify] = useState("");
   const days = Array.from({ length: 5 }, (_, i) => shift(week, i));
   useEffect(() => {
     let current = true;
-    setTeam([]);
+    setTeam(null);
     notify("");
     select("week");
     edit({});
@@ -68,7 +68,7 @@ export default function Schedule({ today }) {
       current = false;
     };
   }, [week]);
-  const me = team[0];
+  const me = team?.find((person) => person.id === userId);
   const targetDay = scope === "week" ? week : scope;
   const locked = week < monday(today);
   const override = me?.days[scope];
@@ -211,11 +211,12 @@ export default function Schedule({ today }) {
             )}
           </>
         ) : (
-          !message && <p>불러오는 중…</p>
+          !message && !team && <p>불러오는 중…</p>
         )}
         <div role="status">{message}</div>
       </section>
-      {me && (
+      {team?.length === 0 && <p>표시할 직원이 없습니다.</p>}
+      {!!team?.length && (
         <section className="card">
           <h2>직원 근무 일정</h2>
           <p>한국 시간 기준 · 파란색은 하루만 변경한 시간입니다.</p>

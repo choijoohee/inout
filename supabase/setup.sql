@@ -232,7 +232,7 @@ begin
      update leave_settings set enabled=allowed where id=1;
    elsif action='leave.grant' and boss then
      target:=(p->>'owner')::uuid; n:=(p->>'units')::int;
-     if not exists(select from people where id=target and role in ('member','admin')) then raise exception '직원을 확인하세요.'; end if;
+     if not exists(select from people where id=target and role in ('member','admin','temporary')) then raise exception '직원을 확인하세요.'; end if;
      if coalesce((select units from leave_grants where owner=target),0) is distinct from (p->>'previous')::int then raise exception '부여량이 변경되었습니다. 새로고침하세요.'; end if;
      if n < (select coalesce(sum(units),0) from leave_requests where owner=target and state in ('pending','approved','cancel')) then raise exception '신청·승인분보다 적게 설정할 수 없습니다.'; end if;
      insert into leave_grants values(target,n) on conflict(owner) do update set units=excluded.units;
@@ -287,12 +287,26 @@ revoke all on attendance.schedules from public,anon,authenticated;
 create or replace function attendance.with_schedule(action text,p jsonb default '{}') returns jsonb
 language plpgsql security definer set search_path=pg_catalog,attendance as $$
 declare
- u uuid:=auth.uid(); d date; monday date; a time; b time;
+ u uuid:=auth.uid(); d date; monday date; a time; b time; viewer_role text;
 begin
+ if action='setRole' then
+   perform 1 from options where id=1 for update;
+   if not exists(select from people where id=u and role='admin') then
+     raise exception '관리자만 권한을 변경할 수 있습니다.';
+   end if;
+   if (p->>'role' in ('admin','member','temporary')) is not true then
+     raise exception '권한을 확인하세요.';
+   end if;
+   update people set role=p->>'role'
+     where id=(p->>'id')::uuid and id<>u and role in ('admin','member','temporary');
+   if not found then raise exception '다른 승인된 사용자만 변경할 수 있습니다.'; end if;
+   return attendance.with_leave('read','{}');
+ end if;
  if action is null or action not in ('schedule.read','schedule.week','schedule.day','schedule.reset') then
    return attendance.with_leave(action,p);
  end if;
- if not exists(select from people where id=u and role in ('member','admin')) then
+ select role into viewer_role from people where id=u and role in ('member','admin','temporary');
+ if not found then
    raise exception '가입 승인이 필요합니다.';
  end if;
  d:=(p->>'day')::date;
@@ -310,7 +324,7 @@ begin
    insert into schedules(owner,day,weekly,starts,ends,lunch) values(u,case when action='schedule.week' then monday else d end,action='schedule.week',a,b,coalesce((p->>'lunch')::boolean,true))
    on conflict(owner,day,weekly) do update set starts=excluded.starts,ends=excluded.ends,lunch=excluded.lunch;
  end if;
- return (select jsonb_agg(jsonb_build_object('id',t.id,'name',t.name,
+ return coalesce((select jsonb_agg(jsonb_build_object('id',t.id,'name',t.name,
    'lunch',coalesce(w.lunch,true),'dailyLunch',coalesce(x.lunch,'{}'),
    'base',w.hours,'days',coalesce(x.days,'{}'),
    'leave',coalesce(v.totals,'{}'),'leaveSlots',coalesce(v.slots,'{}'))
@@ -328,7 +342,9 @@ begin
  ) w on true left join lateral (
    select jsonb_object_agg(day,lunch) lunch,jsonb_object_agg(day,to_char(starts,'HH24:MI')||'–'||to_char(ends,'HH24:MI')) days
    from schedules where owner=t.id and not weekly and day between monday and monday+6
- ) x on true where t.role in ('member','admin'));
+ ) x on true
+ where t.role='member'
+    or (viewer_role in ('admin','temporary') and t.role in ('admin','temporary'))), '[]'::jsonb);
 end $$;
 revoke all on function attendance.with_schedule(text,jsonb) from public,anon;
 grant execute on function attendance.with_schedule(text,jsonb) to authenticated;

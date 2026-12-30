@@ -225,6 +225,7 @@ function App() {
   );
   const tasks = requests.filter((x) => x.state === "pending");
   const panel = adminTab ?? (cfg?.office ? "승인" : "설정");
+  const roles = { admin: "관리자", member: "직원", temporary: "임시직원" };
   const applicants = users.filter((u) => u.role === "pending");
   const pendingApprovals = tasks.length + applicants.length +
     (data?.leave?.items.filter(needsLeaveApproval).length ?? 0);
@@ -850,7 +851,7 @@ function App() {
               ))}
             </div>
           )}
-          {page === "근무시간" && <Schedule key={me.id} today={today} />}
+          {page === "근무시간" && <Schedule userId={me.id} key={me.id + me.role} today={today} />}
           {data.leave && (page === "휴가" || (admin && page === "관리자")) && (
             <Leave key={me.id + page} {...{ data, page, today, busy, panel }}
               send={(action, p, title) => run(() => save("leave." + action, p, title))} />
@@ -916,7 +917,21 @@ function App() {
                     <span>
                       {u.name} · {u.email}
                     </span>
-                    <small>{u.role === "pending" ? "가입 대기" : u.role === "admin" ? "관리자" : "직원"}</small>
+                    {u.role === "pending" || u.id === me.id ? (
+                      <small>{roles[u.role] || "가입 대기"}</small>
+                    ) : (
+                      <select aria-label={u.name + " 권한"} style={{ width: "auto" }}
+                        disabled={busy} value={u.role}
+                        onChange={(e) => {
+                          const role = e.target.value;
+                          if (window.confirm(u.name + "님의 권한을 " + roles[role] + "(으)로 변경할까요?"))
+                            run(() => save("setRole", { id: u.id, role }, "권한 변경 완료"));
+                        }}>
+                        {Object.entries(roles).map(([role, label]) => (
+                          <option key={role} value={role}>{label}</option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 ))}
               </section>

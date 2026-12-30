@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import React, { useEffect, useRef, useState } from "react";
-import { Bell, X, ChevronRight, Settings2 } from "lucide-react";
+import { Bell, X, ChevronRight, Settings2, ChevronLeft } from "lucide-react";
 import { client, day, time } from "./api";
 const supported =
   "serviceWorker" in navigator &&
@@ -30,6 +30,7 @@ function Schedule({ settings, save, busy }) {
   return (
     <form
       className="schedule"
+      id="alert-schedule"
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
@@ -42,17 +43,18 @@ function Schedule({ settings, save, busy }) {
     >
       <h3>출퇴근 10분 전 알림</h3>
       <small>
-        한국 시간 기준으로 출퇴근 예정 시각을 입력하세요. 이미 기록했거나 승인
-        대기 중이면 알리지 않습니다.
+        한국 시간 기준으로 예정 시각을 입력하세요. 이미 기록했거나 승인 대기
+        중이면 알리지 않습니다.
       </small>
       {[
         [start, setStart, "start", "출근", "09:00"],
         [end, setEnd, "end", "퇴근", "18:00"],
       ].map(([enabled, toggle, key, label, defaultTime]) => (
         <div className="row" key={key}>
-          <label>
+          <label className="alert-toggle">
             <input
               type="checkbox"
+              disabled={busy}
               checked={enabled}
               onChange={(e) => toggle(e.target.checked)}
             />
@@ -63,12 +65,12 @@ function Schedule({ settings, save, busy }) {
             name={key}
             aria-label={label + " 예정 시각"}
             defaultValue={settings?.[key] || defaultTime}
-            disabled={!enabled}
+            disabled={busy || !enabled}
             required
           />
         </div>
       ))}
-      <fieldset className="week-picker">
+      <fieldset disabled={busy} className="week-picker">
         <legend>알림 요일</legend>
         <div className="week">
           {Array.from("월화수목금토일", (d, i) => (
@@ -90,13 +92,11 @@ function Schedule({ settings, save, busy }) {
           ))}
         </div>
       </fieldset>
-      <button className="primary" disabled={busy}>
-        알림 시간 저장
-      </button>
     </form>
   );
 }
 export default function Alerts({ me, navigate, settingsHost }) {
+  const [fromList, setFromList] = useState(false);
   const [data, set] = useState(null),
     [open, show] = useState(() =>
       new URLSearchParams(location.search).has("alerts"),
@@ -211,16 +211,22 @@ export default function Alerts({ me, navigate, settingsHost }) {
         <Bell />
         {count > 0 && <span>{count > 99 ? "99+" : count}</span>}
       </button>
-      {settingsHost && createPortal(
-        <button onClick={() => {
-          edit(true);
-          say("");
-          show(true);
-        }}>
-          <Settings2 />알림 설정<ChevronRight />
-        </button>,
-        settingsHost,
-      )}
+      {settingsHost &&
+        createPortal(
+          <button
+            onClick={() => {
+              setFromList(false);
+              edit(true);
+              say("");
+              show(true);
+            }}
+          >
+            <Settings2 />
+            알림 설정
+            <ChevronRight />
+          </button>,
+          settingsHost,
+        )}
       {open && (
         <dialog
           ref={dialog}
@@ -228,8 +234,32 @@ export default function Alerts({ me, navigate, settingsHost }) {
           onCancel={() => show(false)}
           aria-label={settings ? "알림 설정" : "알림"}
         >
-          <div className="row">
+          <div className="alert-title">
+            {settings && fromList && (
+              <button
+                aria-label="알림 목록으로"
+                onClick={() => {
+                  edit(false);
+                  say("");
+                }}
+              >
+                <ChevronLeft />
+              </button>
+            )}
             <h2>{settings ? "알림 설정" : "알림"}</h2>
+            {!settings && (
+              <button
+                aria-label="알림 설정"
+                onClick={() => {
+                  setFromList(true);
+                  edit(true);
+                  say("");
+                }}
+              >
+                <Settings2 />
+                설정
+              </button>
+            )}
             <button
               onClick={() => {
                 show(false);
@@ -241,7 +271,7 @@ export default function Alerts({ me, navigate, settingsHost }) {
               <X />
             </button>
           </div>
-          <div className="row">
+          <div className="alert-content" key={String(settings)}>
             {!settings && count > 0 && (
               <button
                 disabled={busy}
@@ -250,81 +280,89 @@ export default function Alerts({ me, navigate, settingsHost }) {
                 모두 읽음
               </button>
             )}
+
+            {!data && !message && <small>불러오는 중…</small>}
+            {settings && data && (
+              <>
+                <section className="push-panel">
+                  <div className="row">
+                    <h3>
+                      <Bell />
+                      기기 푸시 알림
+                    </h3>
+                    {supported && (
+                      <button
+                        role="switch"
+                        aria-label="기기 푸시 알림"
+                        aria-checked={!!data.subscribed}
+                        disabled={(!data.key && !data.subscribed) || busy}
+                        onClick={() => act(toggle)}
+                      >
+                        {data.subscribed ? "켜짐" : "꺼짐"}
+                        <span />
+                      </button>
+                    )}
+                  </div>
+                  <small>
+                    {!supported
+                      ? "iPhone에서는 Safari 공유 메뉴에서 ‘홈 화면에 추가’를 선택한 뒤 홈 화면에서 앱을 열어 주세요."
+                      : !data.key && !data.subscribed
+                        ? "현재 이 기기에서 푸시 알림을 켤 수 없습니다."
+                        : "가입·근태 신청과 승인 결과, 출퇴근 알림을 받습니다. 허용하면 기기 구독 주소와 키가 저장됩니다."}
+                  </small>
+                </section>
+                {!pending && (
+                  <Schedule
+                    settings={data.settings}
+                    busy={busy}
+                    save={(p) =>
+                      act(async () => {
+                        await load("schedule", p);
+                        say("알림 시간을 저장했습니다.");
+                      })
+                    }
+                  />
+                )}
+              </>
+            )}
+            {!settings && data && (
+              <>
+                {!data.items.length && (
+                  <p className="empty">아직 받은 알림이 없습니다.</p>
+                )}
+                {data.items.map((x) => (
+                  <button
+                    key={x.id}
+                    className={"alert-item " + (x.seen ? "" : "unseen")}
+                    disabled={busy}
+                    onClick={() =>
+                      act(async () => {
+                        await load("read", { id: x.id });
+                        show(false);
+                        navigate(x.destination);
+                      })
+                    }
+                  >
+                    <span>
+                      {x.body}
+                      <small>
+                        {day(new Date(x.created))} · {time(x.created)}
+                      </small>
+                    </span>
+                    <ChevronRight />
+                  </button>
+                ))}
+                <small>최근 30일 동안의 알림을 최대 50건 표시합니다.</small>
+              </>
+            )}
           </div>
           {message && <p role="status">{message}</p>}
-          {!data && !message && <small>불러오는 중…</small>}
-          {settings && data && (
-            <>
-              <h3>이 기기의 푸시 알림</h3>
-              {supported ? (
-                <>
-                  <small>
-                    가입과 근태 신청, 승인 결과 및 설정한 출퇴근 알림을
-                    받아보세요. 허용 시 기기 구독 주소와 키를 저장합니다.
-                  </small>
-                  <button
-                    className="mini"
-                    disabled={!data.key || busy}
-                    onClick={() => act(toggle)}
-                  >
-                    {data.subscribed ? "기기 알림 끄기" : "기기 알림 켜기"}
-                  </button>
-                </>
-              ) : (
-                <p>
-                  iPhone은 Safari 공유 메뉴에서 홈 화면에 추가한 뒤 앱을 열어
-                  주세요. 푸시를 지원하지 않는 브라우저에서는 알림 목록을
-                  이용하세요.
-                </p>
-              )}
-              {!pending && (
-                <Schedule
-                  settings={data.settings}
-                  busy={busy}
-                  save={(p) =>
-                    act(async () => {
-                      await load("schedule", p);
-                      say("알림 시간을 저장했습니다.");
-                    })
-                  }
-                />
-              )}
-            </>
-          )}
-          {!settings && data && (
-            <>
-              {!data.subscribed && (
-                <button className="mini" onClick={() => edit(true)}>
-                  기기 알림과 출퇴근 시간 설정
-                </button>
-              )}
-              {!data.items.length && (
-                <p className="empty">아직 받은 알림이 없습니다.</p>
-              )}
-              {data.items.map((x) => (
-                <button
-                  key={x.id}
-                  className={"alert-item " + (x.seen ? "" : "unseen")}
-                  disabled={busy}
-                  onClick={() =>
-                    act(async () => {
-                      await load("read", { id: x.id });
-                      show(false);
-                      navigate(x.destination);
-                    })
-                  }
-                >
-                  <span>
-                    {x.body}
-                    <small>
-                      {day(new Date(x.created))} · {time(x.created)}
-                    </small>
-                  </span>
-                  <ChevronRight />
-                </button>
-              ))}
-              <small>최근 30일 동안의 알림을 최대 50건 표시합니다.</small>
-            </>
+          {settings && data && !pending && (
+            <div className="alert-actions">
+              <button form="alert-schedule" className="primary" disabled={busy}>
+                알림 시간 저장
+              </button>
+            </div>
           )}
         </dialog>
       )}

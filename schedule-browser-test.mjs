@@ -22,7 +22,9 @@ try {
   page.on("pageerror", (e) => console.error(e.message));
   const click = (text) => page.getByText(text, { exact: true }).first().click();
   await page.goto(server.resolvedUrls.local[0] + "?local-demo");
+  let adminView = false;
   const role = async (boss) => {
+    adminView = boss === "yes";
     await page.evaluate((v) => (sessionStorage.boss = v), boss);
     await page.reload();
     await page.locator("nav").waitFor();
@@ -32,7 +34,11 @@ try {
     if (!action.startsWith("schedule.")) return route.continue();
     const response = await route.fetch();
     const rows = await response.json();
-    if (action === "schedule.read" && rows[1].name === "이현우") {
+    if (adminView) {
+      assert.deepEqual(rows.map(row => row.name), ["이현우", "김민지"]);
+    } else if (Array.isArray(rows)) {
+      assert.ok(rows.every((row) => row.name !== "이현우"));
+      rows.push({ id: "fixture", name: "동료", days: {} });
       const tue = new Date(Date.parse(p.day) + 86400000)
         .toISOString()
         .slice(0, 10);
@@ -121,6 +127,8 @@ try {
   await role("yes");
   await click("근무시간");
   await click("다음 주 ›");
+  await page.locator(".schedule form").waitFor();
+  assert.match(await list.textContent(), /이현우/);
   assert.equal(await list.locator(".special").innerText(), "10:00–18:00");
   await click("다음 주 ›");
   await list.getByText("09:00–18:00", { exact: true }).first().waitFor();

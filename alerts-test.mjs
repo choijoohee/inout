@@ -22,6 +22,7 @@ try {
     ).split("-- Hosted scheduler")[0],
   );
   await db.exec(readFileSync("supabase/migrations/20261229020000_push_ttl.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261230010000_leave_alerts.sql", "utf8"));
   const pending = (await call(db, admin, "read")).users.find(
     (x) => x.role === "pending",
   ).id;
@@ -102,6 +103,37 @@ try {
     (await db.query("select * from attendance.outbox")).rows.length,
     0,
   );
+  await rpc(admin, "subscribe", fake);
+  await rpc(employee, "subscribe", { ...fake, endpoint: fake.endpoint + "2" });
+  await call(db, admin, "leave.settings", { enabled: [4] });
+  await call(db, admin, "leave.grant", { owner: employee, previous: 0, units: 4 });
+  const before = (await rpc(employee)).count;
+  const { id } = (await call(db, employee, "leave.apply", {
+    day: "2099-01-01", units: 4, slot: 0,
+  })).leave.items[0];
+  const notice = (await rpc(admin)).items[0];
+  assert.equal(notice.destination, "관리자");
+  assert.match(notice.body, /김민지.*2099-01-01 연차/);
+  assert.equal((await rpc(employee)).count, before);
+  const change = (uid, op) => call(db, uid, "leave.change", { id, op, reason: "검증" });
+  await change(admin, "accept");
+  const decision = (await rpc(employee)).items[0];
+  assert.equal(decision.destination, "휴가");
+  assert.match(decision.body, /연차 신청이 승인/);
+  const deliveries = await db.query(
+    "select attendance.deliver(secret::text,'take','{}') as batch from attendance.dispatch",
+  );
+  assert.deepEqual(deliveries.rows[0].batch.jobs.map(j => j.message).sort(),
+    ["새 휴가 관련 신청이 있습니다.", "휴가 신청 처리 결과를 확인해 주세요."]);
+  for (const op of ["reject", "accept"]) {
+    await change(employee, "cancel");
+    assert.match((await rpc(admin)).items[0].body, /취소 신청/);
+    await change(admin, op);
+    assert.match((await rpc(employee)).items[0].body,
+      op === "reject" ? /취소 신청이 반려/ : /취소 신청이 승인/);
+  }
+  assert.equal((await rpc(employee)).count, before + 3);
+  console.log("PASS · leave notifications and push delivery queue");
   console.log(
     "PASS · signup, account approval, alternative, correction, decisions, recipient isolation, schedule, deduplication, subscription",
   );
