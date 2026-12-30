@@ -138,7 +138,7 @@ export default function Leave({ data, page, today, send, busy, panel }) {
         x.slot < s + units &&
         x.slot + x.units > s,
     );
-  const issue = !date ? "휴가일을 선택해 주세요."
+  const issue = !date ? ""
     : date < today ? "오늘 또는 이후의 날짜를 선택해 주세요."
     : overlaps(start) ? "이미 신청한 구간과 겹칩니다."
     : left < units ? "휴가 잔액이 부족합니다." : "";
@@ -208,18 +208,23 @@ export default function Leave({ data, page, today, send, busy, panel }) {
                 </div>
               )}
               <p role="status" className={issue ? "issue" : ""}>
-                {issue || <>신청 후 잔여 <b>{(left - units) / 4}일</b></>}
+                {!date ? "휴가일을 선택해 주세요." : issue || <>신청 후 잔여 <b>{(left - units) / 4}일</b></>}
               </p>
               <button
                 className="primary"
-                disabled={busy || !!issue}
-                onClick={() =>
-                  send(
+                disabled={busy || !date || !!issue}
+                onClick={async () => {
+                  const saved = await send(
                     "apply",
                     { day: date, units, slot: start },
-                    "휴가 신청을 접수했습니다.",
-                  )
-                }
+                    "휴가 신청이 정상적으로 접수되었습니다.",
+                  );
+                  if (saved) {
+                    pick("");
+                    select(0);
+                    choose(0);
+                  }
+                }}
               >
                 {kinds[units]} 신청
               </button>

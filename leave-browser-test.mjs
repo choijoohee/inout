@@ -49,7 +49,18 @@ try {
   await click("오후 후반");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.locator(".leave-form").getByText("신청 후 잔여 0.75일").waitFor();
+  const date = page.locator('.leave-form input[type="date"]');
+  const appliedDate = await date.inputValue();
   await click("반반차 신청");
+  await page.getByText("휴가 신청이 정상적으로 접수되었습니다.").waitFor();
+  assert.equal(await date.inputValue(), "");
+  const duplicate = page.getByText("이미 신청한 구간과 겹칩니다.");
+  assert.equal(await duplicate.count(), 0);
+  await date.fill(appliedDate);
+  assert.equal(await duplicate.count(), 0);
+  await click("오후 후반");
+  await duplicate.waitFor();
+  assert(await page.getByRole("button", { name: "반반차 신청" }).isDisabled());
   await page.getByText(/내 휴가 · 신청 가능 0.75일/).waitFor();
   await role("yes");
   await click("관리자");

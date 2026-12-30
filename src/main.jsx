@@ -242,7 +242,7 @@ function App() {
     wait(true);
     err("");
     try {
-      await fn();
+      return await fn();
     } catch (e) {
       err(
         e.message === "Failed to fetch"
